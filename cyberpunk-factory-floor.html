@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cyberpunk Factory Floor - Robot Arms & Cyber Operators</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            background: #000;
+            overflow: hidden;
+            font-family: 'Courier New', monospace;
+            color: #00ff88;
+        }
+        
+        #canvas { 
+            width: 100vw;
+            height: 100vh;
+            display: block;
+        }
+        
+        #factory-hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 20, 40, 0.95);
+            border: 2px solid #00ffff;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 0 30px rgba(0,255,255,0.5), inset 0 0 20px rgba(0,255,255,0.1);
+            min-width: 280px;
+        }
+        
+        #production-panel {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(40, 0, 40, 0.95);
+            border: 2px solid #ff00ff;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 0 30px rgba(255,0,255,0.5), inset 0 0 20px rgba(255,0,255,0.1);
+        }
+        
+        #control-panel {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(20, 30, 40, 0.95);
+            border: 2px solid #00ff88;
+            padding: 15px 30px;
+            border-radius: 10px;
+            display: flex;
+            gap: 10px;
+            box-shadow: 0 0 30px rgba(0,255,136,0.5);
+        }
+        
+        .hud-title {
+            color: #00ffff;
+            font-size: 18px;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px rgba(0,255,255,0.8);
+            border-bottom: 2px solid #00ffff;
+            padding-bottom: 5px;
+        }
+        
+        .status-line {
+            margin: 8px 0;
+            display: flex;
+            justify-content: space-between;
+            font-size: 14px;
+        }
+        
+        .status-label {
+            color: #88aaff;
+        }
+        
+        .status-value {
+            color: #00ff88;
+            font-weight: bold;
+            text-shadow: 0 0 5px rgba(0,255,136,0.5);
+        }
+        
+        .production-metric {
+            background: rgba(255,255,255,0.1);
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+            border-left: 3px solid #ff00ff;
+        }
+        
+        .metric-title {
+            color: #ff88ff;
+            font-size: 12px;
+            margin-bottom: 5px;
+        }
+        
+        .metric-value {
+            color: #ffffff;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(255,255,255,0.5);
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff0088, #00ffff, #00ff88);
+            transition: width 0.3s ease;
+        }
+        
+        .control-btn {
+            background: linear-gradient(45deg, #0088ff, #00ffff);
+            border: none;
+            color: #000;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-family: inherit;
+            font-weight: bold;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            box-shadow: 0 0 20px rgba(0,136,255,0.5);
+        }
+        
+        .control-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 30px rgba(0,255,255,0.8);
+            background: linear-gradient(45deg, #00ffff, #00ff88);
+        }
+        
+        .control-btn:active {
+            transform: translateY(0);
+        }
+        
+        .control-btn.active {
+            background: linear-gradient(45deg, #ff0088, #ff00ff);
+            box-shadow: 0 0 30px rgba(255,0,136,0.8);
+        }
+        
+        .operator-info {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0, 40, 40, 0.95);
+            border: 2px solid #00ff88;
+            padding: 15px;
+            border-radius: 10px;
+            font-size: 12px;
+            max-width: 300px;
+        }
+        
+        .warning {
+            color: #ff8800;
+            animation: pulse 1s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .efficiency-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-left: 10px;
+            box-shadow: 0 0 10px currentColor;
+        }
+        
+        .efficiency-high { background: #00ff88; }
+        .efficiency-medium { background: #ffff00; }
+        .efficiency-low { background: #ff0088; }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <div id="factory-hud">
+        <div class="hud-title">🏭 CYBERPUNK FACTORY FLOOR</div>
+        <div class="status-line">
+            <span class="status-label">Status:</span>
+            <span class="status-value" id="factory-status">OPERATIONAL</span>
+        </div>
+        <div class="status-line">
+            <span class="status-label">Robot Arms:</span>
+            <span class="status-value" id="arm-count">0</span>
+        </div>
+        <div class="status-line">
+            <span class="status-label">Cyber Operators:</span>
+            <span class="status-value" id="operator-count">0</span>
+        </div>
+        <div class="status-line">
+            <span class="status-label">Assembly Lines:</span>
+            <span class="status-value" id="line-count">0</span>
+        </div>
+        <div class="status-line">
+            <span class="status-label">Power Grid:</span>
+            <span class="status-value" id="power-status">STABLE</span>
+        </div>
+        <div class="status-line">
+            <span class="status-label">Efficiency:</span>
+            <span class="status-value" id="efficiency">0%</span>
+            <span class="efficiency-indicator" id="efficiency-indicator"></span>
+        </div>
+    </div>
+    
+    <div id="production-panel">
+        <div class="hud-title">📊 PRODUCTION METRICS</div>
+        <div class="production-metric">
+            <div class="metric-title">Units/Hour</div>
+            <div class="metric-value" id="units-per-hour">0</div>
+            <div class="progress-bar">
+                <div class="progress-fill" id="production-progress" style="width: 0%"></div>
+            </div>
+        </div>
+        <div class="production-metric">
+            <div class="metric-title">Quality Rating</div>
+            <div class="metric-value" id="quality-rating">0.0</div>
+        </div>
+        <div class="production-metric">
+            <div class="metric-title">Active Tasks</div>
+            <div class="metric-value" id="active-tasks">0</div>
+        </div>
+    </div>
+    
+    <div id="control-panel">
+        <button class="control-btn" onclick="addAssemblyLine()">+ Assembly Line</button>
+        <button class="control-btn" onclick="addOperator()">+ Cyber Operator</button>
+        <button class="control-btn" onclick="toggleProduction()" id="production-toggle">Start Production</button>
+        <button class="control-btn" onclick="toggleShifts()">Night Shift</button>
+        <button class="control-btn" onclick="emergencyStop()" style="background: linear-gradient(45deg, #ff0000, #ff8800);">Emergency Stop</button>
+    </div>
+    
+    <div class="operator-info" id="operator-info" style="display: none;">
+        <div style="font-weight: bold; color: #00ffff; margin-bottom: 10px;">CYBER OPERATOR</div>
+        <div id="operator-details"></div>
+    </div>
+
+    <script>
+        class CyberpunkFactory {
+            constructor() {
+                this.scene = new THREE.Scene();
+                this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+                this.renderer = new THREE.WebGLRenderer({ 
+                    canvas: document.getElementById('canvas'), 
+                    antialias: true,
+                    alpha: true
+                });
+                
+                this.raycaster = new THREE.Raycaster();
+                this.mouse = new THREE.Vector2();
+                
+                this.assemblyLines = [];
+                this.robotArms = [];
+                this.operators = [];
+                this.products = [];
+                this.conveyors = [];
+                
+                this.isProducing = false;
+                this.nightShift = false;
+                this.efficiency = 0;
+                this.unitsProduced = 0;
+                this.qualityRating = 95.0;
+                
+                this.time = 0;
+                this.productionSpeed = 1;
+                
+                // Camera controls
+                this.cameraAngle = 0;
+                this.cameraHeight = 60;
+                this.cameraDistance = 120;
+                
+                this.init();
+            }
+            
+            init() {
+                this.setupRenderer();
+                this.setupCamera();
+                this.setupLighting();
+                this.createFactoryEnvironment();
+                this.setupControls();
+                this.setupOperatorSystem();
+                
+                // Create initial setup
+                this.createInitialFactory();
+                
+                this.animate();
+                
+                window.addEventListener('resize', () => this.onWindowResize());
+                console.log('🏭 Cyberpunk Factory initialized');
+            }
+            
+            setupRenderer() {
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setClearColor(0x000511);
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                this.renderer.toneMappingExposure = 1.0;
+            }
+            
+            setupCamera() {
+                this.camera.position.set(80, 60, 80);
+                this.camera.lookAt(0, 0, 0);
+            }
+            
+            setupLighting() {
+                // Ambient light - darker for night shift
+                this.ambientLight = new THREE.AmbientLight(0x202040, 0.3);
+                this.scene.add(this.ambientLight);
+                
+                // Main factory lights
+                this.mainLights = [];
+                const lightPositions = [
+                    [-50, 40, -50], [50, 40, -50], 
+                    [-50, 40, 50], [50, 40, 50]
+                ];
+                
+                lightPositions.forEach((pos, index) => {
+                    const light = new THREE.PointLight(0xffffff, 0.8, 100);
+                    light.position.set(...pos);
+                    light.castShadow = true;
+                    this.scene.add(light);
+                    this.mainLights.push(light);
+                });
+                
+                // Colored accent lights
+                const cyanLight = new THREE.PointLight(0x00ffff, 0.5, 80);
+                cyanLight.position.set(0, 30, 0);
+                this.scene.add(cyanLight);
+                
+                const pinkLight = new THREE.PointLight(0xff0088, 0.4, 60);
+                pinkLight.position.set(-30, 20, 30);
+                this.scene.add(pinkLight);
+                
+                // Emergency lights (red)
+                this.emergencyLights = [];
+                [-60, 60, -60, 60].forEach((x, i) => {
+                    const z = i < 2 ? -60 : 60;
+                    const light = new THREE.PointLight(0xff0000, 0, 50);
+                    light.position.set(x, 35, z);
+                    this.scene.add(light);
+                    this.emergencyLights.push(light);
+                });
+            }
+            
+            createFactoryEnvironment() {
+                // Factory floor
+                const floorGeometry = new THREE.PlaneGeometry(200, 200);
+                const floorMaterial = new THREE.MeshPhongMaterial({ 
+                    color: 0x111111,
+                    metalness: 0.8,
+                    roughness: 0.2
+                });
+                const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+                floor.rotation.x = -Math.PI / 2;
+                floor.receiveShadow = true;
+                this.scene.add(floor);
+                
+                // Grid overlay
+                const gridHelper = new THREE.GridHelper(200, 40, 0x004444, 0x002222);
+                gridHelper.position.y = 0.1;
+                this.scene.add(gridHelper);
+                
+                // Factory walls
+                this.createFactoryWalls();
+                
+                // Support pillars
+                this.createSupportPillars();
+                
+                // Control room
+                this.createControlRoom();
+            }
+            
+            createFactoryWalls() {
+                const wallMaterial = new THREE.MeshPhongMaterial({
+                    color: 0x222222,
+                    transparent: true,
+                    opacity: 0.3,
+                    side: THREE.DoubleSide
+                });
+                
+                // Back wall with windows
+                const backWall = new THREE.Group();
+                const wallBase = new THREE.Mesh(
+                    new THREE.BoxGeometry(200, 50, 2),
+                    wallMaterial
+                );
+                wallBase.position.set(0, 25, -100);
+                backWall.add(wallBase);
+                
+                // Windows
+                for(let i = -3; i <= 3; i++) {
+                    const window = new THREE.Mesh(
+                        new THREE.BoxGeometry(20, 20, 0.5),
+                        new THREE.MeshBasicMaterial({
+                            color: 0x00ffff,
+                            transparent: true,
+                            opacity: 0.2
+                        })
+                    );
+                    window.position.set(i * 25, 30, -99);
+                    backWall.add(window);
+                }
+                
+                this.scene.add(backWall);
+            }
+            
+            createSupportPillars() {
+                const pillarGeometry = new THREE.CylinderGeometry(2, 3, 50, 8);
+                const pillarMaterial = new THREE.MeshPhongMaterial({
+                    color: 0x444444,
+                    metalness: 0.9,
+                    roughness: 0.1
+                });
+                
+                const positions = [
+                    [-60, -60], [60, -60], [-60, 60], [60, 60],
+                    [0, -60], [0, 60], [-60, 0], [60, 0]
+                ];
+                
+                positions.forEach(([x, z]) => {
+                    const pillar = new THREE.Mesh(pillarGeometry, pillarMaterial);
+                    pillar.position.set(x, 25, z);
+                    pillar.castShadow = true;
+                    this.scene.add(pillar);
+                });
+            }
+            
+            createControlRoom() {
+                const controlRoom = new THREE.Group();
+                
+                // Platform
+                const platform = new THREE.Mesh(
+                    new THREE.BoxGeometry(40, 1, 20),
+                    new THREE.MeshPhongMaterial({ color: 0x333333 })
+                );
+                platform.position.set(0, 20, -80);
+                controlRoom.add(platform);
+                
+                // Control panels
+                for(let i = -1; i <= 1; i++) {
+                    const panel = this.createControlPanel();
+                    panel.position.set(i * 12, 22, -80);
+                    controlRoom.add(panel);
+                }
+                
+                // Glass railing
+                const glass = new THREE.Mesh(
+                    new THREE.BoxGeometry(40, 10, 0.5),
+                    new THREE.MeshPhongMaterial({
+                        color: 0x00ffff,
+                        transparent: true,
+                        opacity: 0.2
+                    })
+                );
+                glass.position.set(0, 25, -70);
+                controlRoom.add(glass);
+                
+                this.scene.add(controlRoom);
+            }
+            
+            createControlPanel() {
+                const panel = new THREE.Group();
+                
+                // Main console
+                const console = new THREE.Mesh(
+                    new THREE.BoxGeometry(8, 4, 4),
+                    new THREE.MeshPhongMaterial({ color: 0x222222 })
+                );
+                panel.add(console);
+                
+                // Screens
+                const screen = new THREE.Mesh(
+                    new THREE.PlaneGeometry(7, 3),
+                    new THREE.MeshBasicMaterial({
+                        color: 0x00ff88,
+                        emissive: 0x00ff88,
+                        emissiveIntensity: 0.5
+                    })
+                );
+                screen.position.set(0, 1, 2.1);
+                panel.add(screen);
+                
+                // Blinking lights
+                for(let i = 0; i < 5; i++) {
+                    const light = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.1),
+                        new THREE.MeshBasicMaterial({
+                            color: Math.random() < 0.5 ? 0x00ff00 : 0xff0000,
+                            emissive: Math.random() < 0.5 ? 0x00ff00 : 0xff0000
+                        })
+                    );
+                    light.position.set(-3 + i * 1.5, -1, 2.1);
+                    panel.add(light);
+                }
+                
+                return panel;
+            }
+            
+            createInitialFactory() {
+                // Create 2 initial assembly lines
+                this.addAssemblyLine();
+                this.addAssemblyLine();
+                
+                // Create 3 initial operators
+                for(let i = 0; i < 3; i++) {
+                    this.addOperator();
+                }
+                
+                this.updateHUD();
+            }
+            
+            addAssemblyLine() {
+                const lineIndex = this.assemblyLines.length;
+                const xOffset = -40 + (lineIndex % 3) * 40;
+                const zOffset = -30 + Math.floor(lineIndex / 3) * 40;
+                
+                const assemblyLine = new THREE.Group();
+                assemblyLine.position.set(xOffset, 0, zOffset);
+                
+                // Conveyor belt
+                const conveyor = this.createConveyorBelt();
+                assemblyLine.add(conveyor);
+                this.conveyors.push(conveyor);
+                
+                // Robot arms (3 per line)
+                for(let i = 0; i < 3; i++) {
+                    const arm = this.createRobotArm(i);
+                    arm.position.set(-10 + i * 10, 0, 0);
+                    assemblyLine.add(arm);
+                    this.robotArms.push(arm);
+                }
+                
+                // Work stations
+                for(let i = 0; i < 3; i++) {
+                    const station = this.createWorkStation(i);
+                    station.position.set(-10 + i * 10, 0, 5);
+                    assemblyLine.add(station);
+                }
+                
+                this.scene.add(assemblyLine);
+                this.assemblyLines.push(assemblyLine);
+                
+                console.log(`Assembly line ${lineIndex + 1} added`);
+                this.updateHUD();
+            }
+            
+            createConveyorBelt() {
+                const conveyor = new THREE.Group();
+                
+                // Belt surface
+                const belt = new THREE.Mesh(
+                    new THREE.BoxGeometry(35, 0.5, 8),
+                    new THREE.MeshPhongMaterial({
+                        color: 0x222222,
+                        metalness: 0.7,
+                        roughness: 0.3
+                    })
+                );
+                belt.position.y = 5;
+                conveyor.add(belt);
+                
+                // Side rails
+                [-4, 4].forEach(z => {
+                    const rail = new THREE.Mesh(
+                        new THREE.BoxGeometry(35, 1, 0.5),
+                        new THREE.MeshPhongMaterial({ color: 0x444444 })
+                    );
+                    rail.position.set(0, 5.5, z);
+                    conveyor.add(rail);
+                });
+                
+                // Support legs
+                [-15, 0, 15].forEach(x => {
+                    const leg = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.5, 0.5, 5),
+                        new THREE.MeshPhongMaterial({ color: 0x333333 })
+                    );
+                    leg.position.set(x, 2.5, 0);
+                    conveyor.add(leg);
+                });
+                
+                // Moving belt segments (visual effect)
+                conveyor.userData = {
+                    segments: [],
+                    speed: 1
+                };
+                
+                for(let i = 0; i < 10; i++) {
+                    const segment = new THREE.Mesh(
+                        new THREE.BoxGeometry(3, 0.1, 7.5),
+                        new THREE.MeshBasicMaterial({
+                            color: 0x00ff88,
+                            transparent: true,
+                            opacity: 0.2
+                        })
+                    );
+                    segment.position.set(-17 + i * 3.5, 5.3, 0);
+                    conveyor.add(segment);
+                    conveyor.userData.segments.push(segment);
+                }
+                
+                return conveyor;
+            }
+            
+            createRobotArm(type) {
+                const arm = new THREE.Group();
+                arm.userData = {
+                    type: type,
+                    angle: 0,
+                    targetAngle: 0,
+                    working: false,
+                    taskProgress: 0
+                };
+                
+                // Base
+                const base = new THREE.Mesh(
+                    new THREE.CylinderGeometry(2, 3, 3, 8),
+                    new THREE.MeshPhongMaterial({
+                        color: 0x666666,
+                        metalness: 0.8,
+                        roughness: 0.2
+                    })
+                );
+                base.position.y = 1.5;
+                base.castShadow = true;
+                arm.add(base);
+                
+                // Lower arm
+                const lowerArm = new THREE.Group();
+                lowerArm.position.y = 3;
+                
+                const lowerSegment = new THREE.Mesh(
+                    new THREE.BoxGeometry(1, 8, 1),
+                    new THREE.MeshPhongMaterial({
+                        color: 0xff6600,
+                        emissive: 0x331100,
+                        emissiveIntensity: 0.2
+                    })
+                );
+                lowerSegment.position.y = 4;
+                lowerSegment.castShadow = true;
+                lowerArm.add(lowerSegment);
+                
+                // Joint
+                const joint = new THREE.Mesh(
+                    new THREE.SphereGeometry(1, 16, 16),
+                    new THREE.MeshPhongMaterial({
+                        color: 0xffaa00,
+                        metalness: 0.9,
+                        roughness: 0.1
+                    })
+                );
+                joint.position.y = 8;
+                lowerArm.add(joint);
+                
+                // Upper arm
+                const upperArm = new THREE.Group();
+                upperArm.position.y = 8;
+                
+                const upperSegment = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.8, 6, 0.8),
+                    new THREE.MeshPhongMaterial({
+                        color: 0xff8800,
+                        emissive: 0x442200,
+                        emissiveIntensity: 0.3
+                    })
+                );
+                upperSegment.position.y = 3;
+                upperSegment.castShadow = true;
+                upperArm.add(upperSegment);
+                
+                // End effector (tool)
+                const tool = this.createEndEffector(type);
+                tool.position.y = 6;
+                upperArm.add(tool);
+                
+                lowerArm.add(upperArm);
+                arm.add(lowerArm);
+                
+                // Store references for animation
+                arm.userData.lowerArm = lowerArm;
+                arm.userData.upperArm = upperArm;
+                arm.userData.tool = tool;
+                
+                return arm;
+            }
+            
+            createEndEffector(type) {
+                const tool = new THREE.Group();
+                
+                switch(type) {
+                    case 0: // Welder
+                        const welder = new THREE.Mesh(
+                            new THREE.ConeGeometry(0.5, 2, 6),
+                            new THREE.MeshPhongMaterial({
+                                color: 0x0088ff,
+                                emissive: 0x0044ff,
+                                emissiveIntensity: 0.5
+                            })
+                        );
+                        tool.add(welder);
+                        
+                        // Spark effect
+                        const spark = new THREE.Mesh(
+                            new THREE.SphereGeometry(0.3),
+                            new THREE.MeshBasicMaterial({
+                                color: 0xffffff,
+                                transparent: true,
+                                opacity: 0
+                            })
+                        );
+                        spark.position.y = -1;
+                        tool.add(spark);
+                        tool.userData.spark = spark;
+                        break;
+                        
+                    case 1: // Gripper
+                        const gripperBase = new THREE.Mesh(
+                            new THREE.BoxGeometry(1, 0.5, 1),
+                            new THREE.MeshPhongMaterial({ color: 0x888888 })
+                        );
+                        tool.add(gripperBase);
+                        
+                        // Fingers
+                        [-0.4, 0.4].forEach(x => {
+                            const finger = new THREE.Mesh(
+                                new THREE.BoxGeometry(0.2, 1, 0.2),
+                                new THREE.MeshPhongMaterial({ color: 0xaaaaaa })
+                            );
+                            finger.position.set(x, -0.5, 0);
+                            tool.add(finger);
+                        });
+                        break;
+                        
+                    case 2: // Scanner
+                        const scanner = new THREE.Mesh(
+                            new THREE.CylinderGeometry(0.8, 0.4, 1.5, 8),
+                            new THREE.MeshPhongMaterial({
+                                color: 0x00ff88,
+                                emissive: 0x00ff88,
+                                emissiveIntensity: 0.3,
+                                transparent: true,
+                                opacity: 0.8
+                            })
+                        );
+                        tool.add(scanner);
+                        
+                        // Scan beam
+                        const beam = new THREE.Mesh(
+                            new THREE.ConeGeometry(2, 4, 4, 1, false, 0, Math.PI),
+                            new THREE.MeshBasicMaterial({
+                                color: 0x00ff88,
+                                transparent: true,
+                                opacity: 0.2,
+                                side: THREE.DoubleSide
+                            })
+                        );
+                        beam.position.y = -2;
+                        beam.visible = false;
+                        tool.add(beam);
+                        tool.userData.beam = beam;
+                        break;
+                }
+                
+                return tool;
+            }
+            
+            createWorkStation(type) {
+                const station = new THREE.Group();
+                
+                // Station platform
+                const platform = new THREE.Mesh(
+                    new THREE.BoxGeometry(8, 0.5, 8),
+                    new THREE.MeshPhongMaterial({ color: 0x333333 })
+                );
+                platform.position.y = 4;
+                station.add(platform);
+                
+                // Station specific equipment
+                switch(type) {
+                    case 0: // Assembly station
+                        const assemblyJig = new THREE.Mesh(
+                            new THREE.BoxGeometry(4, 2, 4),
+                            new THREE.MeshPhongMaterial({ 
+                                color: 0x444444,
+                                metalness: 0.7
+                            })
+                        );
+                        assemblyJig.position.y = 5.5;
+                        station.add(assemblyJig);
+                        break;
+                        
+                    case 1: // Quality control
+                        const qcScanner = new THREE.Mesh(
+                            new THREE.RingGeometry(1, 2, 8),
+                            new THREE.MeshBasicMaterial({
+                                color: 0x00ffff,
+                                side: THREE.DoubleSide,
+                                transparent: true,
+                                opacity: 0.5
+                            })
+                        );
+                        qcScanner.position.y = 6;
+                        qcScanner.rotation.x = Math.PI / 2;
+                        station.add(qcScanner);
+                        break;
+                        
+                    case 2: // Packaging
+                        const packager = new THREE.Mesh(
+                            new THREE.BoxGeometry(5, 3, 3),
+                            new THREE.MeshPhongMaterial({ color: 0x555555 })
+                        );
+                        packager.position.y = 6;
+                        station.add(packager);
+                        break;
+                }
+                
+                return station;
+            }
+            
+            createCyberOperator() {
+                const operator = new THREE.Group();
+                operator.userData = {
+                    id: `OP-${Date.now().toString(36).toUpperCase()}`,
+                    efficiency: 0.8 + Math.random() * 0.2,
+                    specialization: ['Assembly', 'Quality Control', 'Maintenance'][Math.floor(Math.random() * 3)],
+                    status: 'ACTIVE',
+                    targetPosition: new THREE.Vector3(),
+                    walkSpeed: 0.5,
+                    taskQueue: []
+                };
+                
+                // Body (torso)
+                const body = new THREE.Mesh(
+                    new THREE.BoxGeometry(3, 6, 2),
+                    new THREE.MeshPhongMaterial({
+                        color: 0x222222,
+                        emissive: 0x001144,
+                        emissiveIntensity: 0.2
+                    })
+                );
+                body.position.y = 8;
+                body.castShadow = true;
+                operator.add(body);
+                
+                // Head
+                const head = new THREE.Mesh(
+                    new THREE.BoxGeometry(2, 2, 2),
+                    new THREE.MeshPhongMaterial({ color: 0x333333 })
+                );
+                head.position.y = 12;
+                operator.add(head);
+                
+                // Visor (glowing)
+                const visor = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.1, 0.5, 0.1),
+                    new THREE.MeshBasicMaterial({
+                        color: 0x00ffff,
+                        emissive: 0x00ffff,
+                        transparent: true,
+                        opacity: 0.8
+                    })
+                );
+                visor.position.set(0, 12, 1.05);
+                operator.add(visor);
+                operator.userData.visor = visor;
+                
+                // Arms
+                [-2, 2].forEach(x => {
+                    const arm = new THREE.Group();
+                    
+                    const upperArm = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.8, 3, 0.8),
+                        new THREE.MeshPhongMaterial({ color: 0x444444 })
+                    );
+                    upperArm.position.y = -1.5;
+                    arm.add(upperArm);
+                    
+                    const lowerArm = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.7, 3, 0.7),
+                        new THREE.MeshPhongMaterial({ color: 0x555555 })
+                    );
+                    lowerArm.position.y = -4.5;
+                    arm.add(lowerArm);
+                    
+                    arm.position.set(x, 9, 0);
+                    operator.add(arm);
+                });
+                
+                // Legs
+                [-1, 1].forEach(x => {
+                    const leg = new THREE.Group();
+                    
+                    const upperLeg = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.9, 3, 0.9),
+                        new THREE.MeshPhongMaterial({ color: 0x444444 })
+                    );
+                    upperLeg.position.y = -1.5;
+                    leg.add(upperLeg);
+                    
+                    const lowerLeg = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.8, 3, 0.8),
+                        new THREE.MeshPhongMaterial({ color: 0x555555 })
+                    );
+                    lowerLeg.position.y = -4.5;
+                    leg.add(lowerLeg);
+                    
+                    leg.position.set(x, 5, 0);
+                    operator.add(leg);
+                });
+                
+                // Tech accessories
+                this.addOperatorAccessories(operator);
+                
+                return operator;
+            }
+            
+            addOperatorAccessories(operator) {
+                // Holographic display
+                const display = new THREE.Mesh(
+                    new THREE.PlaneGeometry(2, 1.5),
+                    new THREE.MeshBasicMaterial({
+                        color: 0x00ff88,
+                        transparent: true,
+                        opacity: 0.3,
+                        side: THREE.DoubleSide
+                    })
+                );
+                display.position.set(3, 10, 0);
+                display.rotation.y = -Math.PI / 4;
+                operator.add(display);
+                operator.userData.display = display;
+                
+                // Tool belt
+                const belt = new THREE.Mesh(
+                    new THREE.TorusGeometry(2, 0.2, 4, 8),
+                    new THREE.MeshPhongMaterial({ color: 0x666666 })
+                );
+                belt.position.y = 6;
+                belt.rotation.x = Math.PI / 2;
+                belt.scale.z = 0.5;
+                operator.add(belt);
+                
+                // Status light
+                const statusLight = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.3),
+                    new THREE.MeshBasicMaterial({
+                        color: 0x00ff00,
+                        emissive: 0x00ff00
+                    })
+                );
+                statusLight.position.set(0, 13, 0);
+                operator.add(statusLight);
+                operator.userData.statusLight = statusLight;
+            }
+            
+            addOperator() {
+                const operator = this.createCyberOperator();
+                
+                // Random spawn position
+                const angle = Math.random() * Math.PI * 2;
+                const distance = 20 + Math.random() * 40;
+                operator.position.set(
+                    Math.cos(angle) * distance,
+                    0,
+                    Math.sin(angle) * distance
+                );
+                
+                // Set initial target
+                operator.userData.targetPosition.copy(operator.position);
+                
+                this.scene.add(operator);
+                this.operators.push(operator);
+                
+                console.log(`Cyber Operator ${operator.userData.id} deployed`);
+                this.updateHUD();
+            }
+            
+            setupOperatorSystem() {
+                // Mouse hover detection for operators
+                document.addEventListener('mousemove', (event) => {
+                    this.mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+                    this.mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+                    
+                    this.raycaster.setFromCamera(this.mouse, this.camera);
+                    const intersects = this.raycaster.intersectObjects(this.operators, true);
+                    
+                    if (intersects.length > 0) {
+                        const operator = intersects[0].object.parent;
+                        if (operator.userData && operator.userData.id) {
+                            this.showOperatorInfo(operator);
+                        }
+                    } else {
+                        document.getElementById('operator-info').style.display = 'none';
+                    }
+                });
+            }
+            
+            showOperatorInfo(operator) {
+                const info = document.getElementById('operator-info');
+                const details = document.getElementById('operator-details');
+                
+                details.innerHTML = `
+                    <div class="status-line">
+                        <span class="status-label">ID:</span>
+                        <span class="status-value">${operator.userData.id}</span>
+                    </div>
+                    <div class="status-line">
+                        <span class="status-label">Specialization:</span>
+                        <span class="status-value">${operator.userData.specialization}</span>
+                    </div>
+                    <div class="status-line">
+                        <span class="status-label">Efficiency:</span>
+                        <span class="status-value">${Math.round(operator.userData.efficiency * 100)}%</span>
+                    </div>
+                    <div class="status-line">
+                        <span class="status-label">Status:</span>
+                        <span class="status-value">${operator.userData.status}</span>
+                    </div>
+                `;
+                
+                info.style.display = 'block';
+            }
+            
+            setupControls() {
+                let mouseDown = false;
+                let mouseX = 0, mouseY = 0;
+                
+                document.addEventListener('mousedown', (e) => {
+                    if (e.button === 0) { // Left click
+                        mouseDown = true;
+                        mouseX = e.clientX;
+                        mouseY = e.clientY;
+                    }
+                });
+                
+                document.addEventListener('mouseup', () => {
+                    mouseDown = false;
+                });
+                
+                document.addEventListener('mousemove', (e) => {
+                    if (!mouseDown) return;
+                    
+                    const deltaX = e.clientX - mouseX;
+                    const deltaY = e.clientY - mouseY;
+                    
+                    this.cameraAngle += deltaX * 0.01;
+                    this.cameraHeight += deltaY * 0.5;
+                    this.cameraHeight = Math.max(20, Math.min(150, this.cameraHeight));
+                    
+                    mouseX = e.clientX;
+                    mouseY = e.clientY;
+                });
+                
+                document.addEventListener('wheel', (e) => {
+                    this.cameraDistance += e.deltaY * 0.1;
+                    this.cameraDistance = Math.max(50, Math.min(300, this.cameraDistance));
+                });
+            }
+            
+            toggleProduction() {
+                this.isProducing = !this.isProducing;
+                const button = document.getElementById('production-toggle');
+                
+                if (this.isProducing) {
+                    button.textContent = 'Stop Production';
+                    button.classList.add('active');
+                    this.startProduction();
+                } else {
+                    button.textContent = 'Start Production';
+                    button.classList.remove('active');
+                    this.stopProduction();
+                }
+            }
+            
+            startProduction() {
+                console.log('🏭 Production started');
+                document.getElementById('factory-status').textContent = 'PRODUCING';
+                
+                // Activate all robot arms
+                this.robotArms.forEach(arm => {
+                    arm.userData.working = true;
+                });
+                
+                // Set operators to work
+                this.operators.forEach(operator => {
+                    operator.userData.status = 'WORKING';
+                });
+            }
+            
+            stopProduction() {
+                console.log('⏸️ Production stopped');
+                document.getElementById('factory-status').textContent = 'IDLE';
+                
+                this.robotArms.forEach(arm => {
+                    arm.userData.working = false;
+                });
+                
+                this.operators.forEach(operator => {
+                    operator.userData.status = 'IDLE';
+                });
+            }
+            
+            toggleShifts() {
+                this.nightShift = !this.nightShift;
+                
+                if (this.nightShift) {
+                    // Night shift lighting
+                    this.ambientLight.intensity = 0.1;
+                    this.mainLights.forEach(light => {
+                        light.intensity = 0.3;
+                        light.color.setHex(0x4444ff);
+                    });
+                    this.renderer.setClearColor(0x000022);
+                } else {
+                    // Day shift lighting
+                    this.ambientLight.intensity = 0.3;
+                    this.mainLights.forEach(light => {
+                        light.intensity = 0.8;
+                        light.color.setHex(0xffffff);
+                    });
+                    this.renderer.setClearColor(0x000511);
+                }
+                
+                console.log(this.nightShift ? '🌙 Night shift activated' : '☀️ Day shift activated');
+            }
+            
+            emergencyStop() {
+                console.log('🚨 EMERGENCY STOP ACTIVATED');
+                this.isProducing = false;
+                document.getElementById('production-toggle').textContent = 'Start Production';
+                document.getElementById('production-toggle').classList.remove('active');
+                document.getElementById('factory-status').textContent = 'EMERGENCY STOP';
+                document.getElementById('factory-status').classList.add('warning');
+                
+                // Flash emergency lights
+                this.emergencyLights.forEach(light => {
+                    light.intensity = 2;
+                });
+                
+                // Stop everything
+                this.robotArms.forEach(arm => {
+                    arm.userData.working = false;
+                });
+                
+                this.operators.forEach(operator => {
+                    operator.userData.status = 'EMERGENCY';
+                    operator.userData.statusLight.material.color.setHex(0xff0000);
+                });
+                
+                // Reset after 3 seconds
+                setTimeout(() => {
+                    this.emergencyLights.forEach(light => {
+                        light.intensity = 0;
+                    });
+                    document.getElementById('factory-status').textContent = 'OPERATIONAL';
+                    document.getElementById('factory-status').classList.remove('warning');
+                    
+                    this.operators.forEach(operator => {
+                        operator.userData.status = 'IDLE';
+                        operator.userData.statusLight.material.color.setHex(0x00ff00);
+                    });
+                }, 3000);
+            }
+            
+            updateProduction() {
+                if (!this.isProducing) return;
+                
+                // Update production metrics
+                this.unitsProduced += this.robotArms.length * 0.01 * this.productionSpeed;
+                const unitsPerHour = Math.round(this.unitsProduced * 60);
+                document.getElementById('units-per-hour').textContent = unitsPerHour;
+                
+                // Update quality based on operator efficiency
+                let totalEfficiency = 0;
+                this.operators.forEach(op => {
+                    totalEfficiency += op.userData.efficiency;
+                });
+                this.qualityRating = 90 + (totalEfficiency / this.operators.length) * 10;
+                document.getElementById('quality-rating').textContent = this.qualityRating.toFixed(1);
+                
+                // Update active tasks
+                const activeTasks = this.robotArms.filter(arm => arm.userData.working).length;
+                document.getElementById('active-tasks').textContent = activeTasks;
+                
+                // Update production progress bar
+                const progress = (this.unitsProduced % 1) * 100;
+                document.getElementById('production-progress').style.width = progress + '%';
+                
+                // Calculate overall efficiency
+                this.efficiency = (activeTasks / this.robotArms.length) * 
+                                 (totalEfficiency / this.operators.length) * 100;
+                document.getElementById('efficiency').textContent = Math.round(this.efficiency) + '%';
+                
+                // Update efficiency indicator
+                const indicator = document.getElementById('efficiency-indicator');
+                indicator.className = 'efficiency-indicator';
+                if (this.efficiency > 80) {
+                    indicator.classList.add('efficiency-high');
+                } else if (this.efficiency > 50) {
+                    indicator.classList.add('efficiency-medium');
+                } else {
+                    indicator.classList.add('efficiency-low');
+                }
+            }
+            
+            animateRobotArms() {
+                this.robotArms.forEach((arm, index) => {
+                    if (!arm.userData.working) return;
+                    
+                    const speed = 0.02;
+                    const phase = index * 0.5;
+                    
+                    // Animate lower arm
+                    arm.userData.lowerArm.rotation.z = Math.sin(this.time * speed + phase) * 0.3;
+                    
+                    // Animate upper arm
+                    arm.userData.upperArm.rotation.z = Math.cos(this.time * speed + phase) * 0.5 + 0.5;
+                    
+                    // Animate tool
+                    switch(arm.userData.type) {
+                        case 0: // Welder
+                            const spark = arm.userData.tool.userData.spark;
+                            if (spark) {
+                                spark.material.opacity = Math.random() < 0.1 ? 1 : 0;
+                                spark.scale.setScalar(1 + Math.random() * 0.5);
+                            }
+                            break;
+                            
+                        case 1: // Gripper
+                            arm.userData.tool.rotation.y += 0.05;
+                            break;
+                            
+                        case 2: // Scanner
+                            const beam = arm.userData.tool.userData.beam;
+                            if (beam) {
+                                beam.visible = Math.sin(this.time * 0.1) > 0;
+                                beam.material.opacity = 0.2 + Math.sin(this.time * 0.2) * 0.1;
+                            }
+                            break;
+                    }
+                });
+            }
+            
+            animateConveyors() {
+                if (!this.isProducing) return;
+                
+                this.conveyors.forEach(conveyor => {
+                    if (conveyor.userData && conveyor.userData.segments) {
+                        conveyor.userData.segments.forEach(segment => {
+                            segment.position.x += 0.1;
+                            if (segment.position.x > 17) {
+                                segment.position.x = -17;
+                            }
+                        });
+                    }
+                });
+            }
+            
+            animateOperators() {
+                this.operators.forEach(operator => {
+                    // Walking animation
+                    if (operator.userData.status === 'WORKING') {
+                        // Random patrol
+                        const distance = operator.position.distanceTo(operator.userData.targetPosition);
+                        
+                        if (distance < 5) {
+                            // Set new random target
+                            const angle = Math.random() * Math.PI * 2;
+                            const dist = 20 + Math.random() * 40;
+                            operator.userData.targetPosition.set(
+                                Math.cos(angle) * dist,
+                                0,
+                                Math.sin(angle) * dist
+                            );
+                        } else {
+                            // Move towards target
+                            const direction = new THREE.Vector3()
+                                .subVectors(operator.userData.targetPosition, operator.position)
+                                .normalize();
+                            
+                            operator.position.add(direction.multiplyScalar(operator.userData.walkSpeed));
+                            
+                            // Face direction of movement
+                            operator.lookAt(operator.userData.targetPosition);
+                            
+                            // Walking bob
+                            operator.position.y = Math.abs(Math.sin(this.time * 0.1)) * 0.5;
+                        }
+                    }
+                    
+                    // Animate accessories
+                    if (operator.userData.display) {
+                        operator.userData.display.material.opacity = 0.3 + Math.sin(this.time * 0.05) * 0.1;
+                    }
+                    
+                    // Visor glow
+                    if (operator.userData.visor) {
+                        operator.userData.visor.material.opacity = 0.6 + Math.sin(this.time * 0.08) * 0.2;
+                    }
+                });
+            }
+            
+            updateHUD() {
+                document.getElementById('arm-count').textContent = this.robotArms.length;
+                document.getElementById('operator-count').textContent = this.operators.length;
+                document.getElementById('line-count').textContent = this.assemblyLines.length;
+            }
+            
+            updateCamera() {
+                this.camera.position.x = Math.cos(this.cameraAngle) * this.cameraDistance;
+                this.camera.position.z = Math.sin(this.cameraAngle) * this.cameraDistance;
+                this.camera.position.y = this.cameraHeight;
+                this.camera.lookAt(0, 10, 0);
+            }
+            
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                
+                this.time += this.isProducing ? 1 : 0.3;
+                
+                this.animateRobotArms();
+                this.animateConveyors();
+                this.animateOperators();
+                this.updateProduction();
+                this.updateCamera();
+                
+                this.renderer.render(this.scene, this.camera);
+            }
+            
+            onWindowResize() {
+                this.camera.aspect = window.innerWidth / window.innerHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+        }
+        
+        // Global functions
+        function addAssemblyLine() {
+            factory.addAssemblyLine();
+        }
+        
+        function addOperator() {
+            factory.addOperator();
+        }
+        
+        function toggleProduction() {
+            factory.toggleProduction();
+        }
+        
+        function toggleShifts() {
+            factory.toggleShifts();
+        }
+        
+        function emergencyStop() {
+            factory.emergencyStop();
+        }
+        
+        // Initialize
+        let factory;
+        document.addEventListener('DOMContentLoaded', () => {
+            factory = new CyberpunkFactory();
+        });
+    </script>
+</body>
+</html>
